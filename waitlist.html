@@ -332,6 +332,57 @@
             margin-bottom: 2.4rem;
             transition: opacity 0.3s ease;
         }
+        /* --- Personal referral link, shown after joining --- */
+        .referral-box {
+            max-width: 380px;
+            margin: -1.4rem auto 2.4rem auto;
+            padding: 1.1rem 1.2rem 1.2rem;
+            border-radius: 22px;
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            background: rgba(56, 189, 248, 0.05);
+            text-align: center;
+        }
+        .referral-box[hidden] { display: none; }
+        .referral-title {
+            color: var(--text-main);
+            font-weight: 600;
+            font-size: 1rem;
+            margin-bottom: 0.3rem;
+        }
+        .referral-sub {
+            color: var(--text-dim);
+            font-size: 0.9rem;
+            line-height: 1.5;
+            margin-bottom: 0.85rem;
+        }
+        .referral-row {
+            display: flex;
+            gap: 0.5rem;
+        }
+        .referral-row input {
+            flex: 1 1 auto;
+            min-width: 0;
+            padding: 0.75rem 1rem;
+            border-radius: 50px;
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            background-color: rgba(255, 255, 255, 0.04);
+            color: var(--accent-blue-bright);
+            font-size: 0.92rem;
+            outline: none;
+        }
+        .referral-row button {
+            flex: 0 0 auto;
+            padding: 0.75rem 1.2rem;
+            border-radius: 50px;
+            border: none;
+            background: linear-gradient(135deg, #7dd3fc 0%, #38bdf8 55%, #21a8e6 100%);
+            color: #051726;
+            font-weight: 700;
+            font-size: 0.92rem;
+            cursor: pointer;
+            transition: filter 0.2s ease, transform 0.18s ease;
+        }
+        .referral-row button:hover { filter: brightness(1.05); transform: translateY(-1px); }
         /* --- "launching soon" label (no box) --- */
         .launch-badge {
             display: inline-flex;
@@ -659,6 +710,14 @@
             <button type="submit">Join waitlist</button>
         </form>
         <p class="form-message reveal" id="formMessage"></p>
+        <div class="referral-box" id="referralBox" hidden>
+            <p class="referral-title">Your personal referral link</p>
+            <p class="referral-sub">Share it with friends. Everyone who joins through it is counted as your referral.</p>
+            <div class="referral-row">
+                <input type="text" id="referralLink" readonly aria-label="Your referral link">
+                <button type="button" id="copyReferral">Copy</button>
+            </div>
+        </div>
         <span class="badge-wrap reveal" style="display:inline-block;">
             <span class="launch-badge"><span class="dot"></span>launching soon</span>
         </span>
@@ -732,8 +791,59 @@
     <script>
         // 1. Paste your Google Apps Script Web app URL between the quotes below.
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzTFau952wmCr-iMgWCuM6r8GrdoaMnasPZGryD3dvutnhSrgDjMhqC0xYk-mc9akE3/exec';
+        // Referral links point here, with ?ref=CODE on the end.
+        const SITE_URL = 'https://solversearch.com/';
         const form = document.getElementById('waitlistForm');
         const message = document.getElementById('formMessage');
+        const referralBox = document.getElementById('referralBox');
+        const referralLink = document.getElementById('referralLink');
+        const copyReferral = document.getElementById('copyReferral');
+        const REF_PATTERN = /^[A-Z0-9]{4,12}$/;
+
+        // Who referred this visitor? Read ?ref=CODE from this page's address, or the one
+        // saved when they first landed on the home page (see index.html).
+        function cleanRef(value) {
+            const v = (value || '').trim().toUpperCase();
+            return REF_PATTERN.test(v) ? v : '';
+        }
+        function storedRef() {
+            try {
+                return cleanRef(sessionStorage.getItem('ss-ref')) || cleanRef(localStorage.getItem('ss-ref'));
+            } catch (e) { return ''; }
+        }
+        function clearStoredRef() {
+            try { sessionStorage.removeItem('ss-ref'); localStorage.removeItem('ss-ref'); } catch (e) {}
+        }
+        (function () {
+            const fromUrl = cleanRef(new URLSearchParams(location.search).get('ref'));
+            if (fromUrl) {
+                try { sessionStorage.setItem('ss-ref', fromUrl); localStorage.setItem('ss-ref', fromUrl); } catch (e) {}
+            }
+        })();
+
+        function showReferral(code) {
+            referralLink.value = SITE_URL + '?ref=' + encodeURIComponent(code);
+            copyReferral.textContent = 'Copy';
+            referralBox.hidden = false;
+        }
+        copyReferral.addEventListener('click', function () {
+            const text = referralLink.value;
+            function done() {
+                copyReferral.textContent = 'Copied!';
+                setTimeout(function () { copyReferral.textContent = 'Copy'; }, 2000);
+            }
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done, function () {
+                    referralLink.select(); document.execCommand('copy'); done();
+                });
+            } else {
+                referralLink.select();
+                document.execCommand('copy');
+                done();
+            }
+        });
+        referralLink.addEventListener('focus', function () { this.select(); });
+
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             const name = document.getElementById('name').value.trim();
@@ -747,14 +857,34 @@
             const button = form.querySelector('button[type="submit"]');
             button.disabled = true;
             button.textContent = 'Joining...';
+            referralBox.hidden = true;
             fetch(SCRIPT_URL, {
                 method: 'POST',
-                mode: 'no-cors',
-                // Keys MUST match your sheet headers exactly: Name, Email, Phone, Occupation
-                body: new URLSearchParams({ Name: name, Email: email, Phone: fullPhone, Occupation: occupation })
+                // Keys MUST match your sheet headers exactly: Name, Email, Phone, Occupation.
+                // "Referred By" is the code of whoever shared the link (blank if none).
+                body: new URLSearchParams({
+                    Name: name,
+                    Email: email,
+                    Phone: fullPhone,
+                    Occupation: occupation,
+                    'Referred By': storedRef()
+                })
             })
-            .then(function () {
-                message.textContent = "You're on the list. We'll be in touch.";
+            .then(function (res) { return res.text(); })
+            .then(function (text) {
+                let data = null;
+                try { data = JSON.parse(text); } catch (err) {}
+                if (data && data.result === 'error') throw new Error(data.error || 'error');
+                const code = data && cleanRef(data.code);
+                if (code) {
+                    message.textContent = data.existing
+                        ? "You're already on the list. Here's your referral link."
+                        : "You're on the list. We'll be in touch.";
+                    showReferral(code);
+                } else {
+                    message.textContent = "You're on the list. We'll be in touch.";
+                }
+                clearStoredRef();
                 document.getElementById('name').value = '';
                 document.getElementById('email').value = '';
                 document.getElementById('phone').value = '';

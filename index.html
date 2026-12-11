@@ -1052,6 +1052,10 @@ html[data-theme="light"] .cmp-arrow { box-shadow: 0 0 0 4px var(--bg), 0 4px 12p
 }
 </style>
 <script>(function(){var t=null;try{t=localStorage.getItem('ss-theme')}catch(e){}if(t!=='light'&&t!=='dark'){var h=(new Date()).getHours();t=(h>=7&&h<19)?'light':'dark'}document.documentElement.setAttribute('data-theme',t)})();</script>
+<script>
+/* Referral links: remember ?ref=CODE so it is still there if the visitor looks around before joining the waitlist */
+(function(){try{var r=new URLSearchParams(location.search).get('ref');if(r){r=r.trim().toUpperCase();if(/^[A-Z0-9]{4,12}$/.test(r)){sessionStorage.setItem('ss-ref',r);localStorage.setItem('ss-ref',r)}}}catch(e){}})();
+</script>
 <style>
 /* ---------- Hero search: try a search, then get prompted to join the waitlist ---------- */
 .hero-search { max-width: 720px; margin: 36px auto 0; }
